@@ -1,0 +1,47 @@
+{
+  "runId": "run-1767711788850-689",
+  "startTime": "2026-01-06T15:03:08.850Z",
+  "nodeVersion": "v20.19.3",
+  "stats": {
+    "suites": 1,
+    "tests": 3,
+    "passed": 3,
+    "failed": 0,
+    "pending": 0
+  },
+  "files": [
+    {
+      "filePath": "C:\\repos\\home-assignment-mock\\home-assignment\\tests-js\\tests\\policy_engine.scenarios.test.js",
+      "duration": 32095,
+      "tests": [
+        {
+          "title": "public access enabled should create HIGH violation and DISABLE_PUBLIC_ACCESS remediation",
+          "status": "passed",
+          "duration": 10530,
+          "failureMessages": []
+        },
+        {
+          "title": "unencrypted PCI should create CRITICAL violation and ENABLE_ENCRYPTION remediation",
+          "status": "passed",
+          "duration": 10449,
+          "failureMessages": []
+        },
+        {
+          "title": "missing owner tag should create LOW violation and no remediation",
+          "status": "passed",
+          "duration": 10489,
+          "failureMessages": []
+        }
+      ]
+    }
+  ],
+  "meta": {
+    "logDir": "C:\\repos\\home-assignment-mock\\home-assignment\\tests-js\\test-logs"
+  },
+  "endTime": "2026-01-06T15:03:41.016Z",
+  "resultsSummary": {
+    "success": false,
+    "totalTests": 3,
+    "totalFailed": 0
+  }
+}
