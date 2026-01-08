@@ -1,0 +1,119 @@
+{
+  "runId": "run-1767879635880-236",
+  "startTime": "2026-01-08T13:40:35.881Z",
+  "nodeVersion": "v20.19.3",
+  "stats": {
+    "suites": 8,
+    "tests": 8,
+    "passed": 8,
+    "failed": 0,
+    "pending": 0
+  },
+  "files": [
+    {
+      "filePath": "C:\\repos\\cyera_home_assignement\\tests-js\\tests\\end-to-end\\public-access-remediation.test.js",
+      "duration": 11875,
+      "tests": [
+        {
+          "title": "use-case: public access -> HIGH violation + DISABLE_PUBLIC_ACCESS remediation",
+          "status": "passed",
+          "duration": 10533,
+          "failureMessages": []
+        }
+      ]
+    },
+    {
+      "filePath": "C:\\repos\\cyera_home_assignement\\tests-js\\tests\\sanity\\integration.test.js",
+      "duration": 10639,
+      "tests": [
+        {
+          "title": "basic end-to-end: discovery -> violations + remediation",
+          "status": "passed",
+          "duration": 10529,
+          "failureMessages": []
+        }
+      ]
+    },
+    {
+      "filePath": "C:\\repos\\cyera_home_assignement\\tests-js\\tests\\unit\\violation-topic.unit.test.js",
+      "duration": 11055,
+      "tests": [
+        {
+          "title": "unit: missing owner tag yields LOW violation on violation topic",
+          "status": "passed",
+          "duration": 10549,
+          "failureMessages": []
+        }
+      ]
+    },
+    {
+      "filePath": "C:\\repos\\cyera_home_assignement\\tests-js\\tests\\unit\\draft.unit.test.js",
+      "duration": 10547,
+      "tests": [
+        {
+          "title": "unit: public access yields DISABLE_PUBLIC_ACCESS remediation on remediation topic",
+          "status": "passed",
+          "duration": 10461,
+          "failureMessages": []
+        }
+      ]
+    },
+    {
+      "filePath": "C:\\repos\\cyera_home_assignement\\tests-js\\tests\\end-to-end\\rule-unencrypted-pci.e2e.test.js",
+      "duration": 10537,
+      "tests": [
+        {
+          "title": "rule: unencrypted PCI -> CRITICAL violation + ENABLE_ENCRYPTION remediation",
+          "status": "passed",
+          "duration": 10469,
+          "failureMessages": []
+        }
+      ]
+    },
+    {
+      "filePath": "C:\\repos\\cyera_home_assignement\\tests-js\\tests\\unit\\remediation-topic.unit.test.js",
+      "duration": 10524,
+      "tests": [
+        {
+          "title": "unit: public access yields DISABLE_PUBLIC_ACCESS remediation on remediation topic",
+          "status": "passed",
+          "duration": 10464,
+          "failureMessages": []
+        }
+      ]
+    },
+    {
+      "filePath": "C:\\repos\\cyera_home_assignement\\tests-js\\tests\\end-to-end\\rule-missing-owner-tag.e2e.test.js",
+      "duration": 10525,
+      "tests": [
+        {
+          "title": "rule: missing owner tag -> LOW violation and no remediation",
+          "status": "passed",
+          "duration": 10456,
+          "failureMessages": []
+        }
+      ]
+    },
+    {
+      "filePath": "C:\\repos\\cyera_home_assignement\\tests-js\\tests\\unit\\discovery-event.unit.test.js",
+      "duration": 5523,
+      "tests": [
+        {
+          "title": "unit: compliant discovery event produces no violations or remediations",
+          "status": "passed",
+          "duration": 5445,
+          "failureMessages": []
+        }
+      ]
+    }
+  ],
+  "meta": {
+    "logDir": "C:\\repos\\cyera_home_assignement\\tests-js\\test-logs"
+  },
+  "endTime": "2026-01-08T13:41:57.529Z",
+  "resultsSummary": {
+    "success": true,
+    "totalTests": 8,
+    "totalFailed": 0
+  }
+}

@@ -1,22 +1,12 @@
+const { scenarios } = require('../../helpers/fixtures');
 const { setupJestDefaultTimeout, generateIds, createTestContext, collectForDiscovery } = require('../../helpers/testBase');
 setupJestDefaultTimeout(15000);
 
 test('unit: compliant discovery event produces no violations or remediations', async () => {
   const { kafka, logger } = createTestContext('unit-discovery');
-  const { ts } = generateIds('unit');
-  const eventId = `evt-unit-${ts}`;
-  const assetId = `asset-unit-${ts}`;
+  const discoveryEvent = scenarios.compliant();
+  const { event_id: eventId, asset_id: assetId } = discoveryEvent;
 
-  const discoveryEvent = {
-    event_id: eventId,
-    timestamp: new Date().toISOString(),
-    asset_id: assetId,
-    asset_type: 'S3_BUCKET',
-    cloud_provider: 'AWS',
-    region: 'us-east-1',
-    discovered_by: 'jest',
-    metadata: { encryption_enabled: true, public_access: false, data_classification: 'INTERNAL', tags: { owner: 'unit' } }
-  };
 
   const { publishedDiscovery } = await collectForDiscovery({
   kafka,
