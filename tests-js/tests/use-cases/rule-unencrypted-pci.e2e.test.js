@@ -1,4 +1,4 @@
-const { setupJestDefaultTimeout, generateIds, createTestContext, collectForDiscovery } = require('../helpers/testBase');
+const { setupJestDefaultTimeout, generateIds, createTestContext, collectForDiscovery } = require('../../helpers/testBase');
 setupJestDefaultTimeout(30000);
 
 test('rule: unencrypted PCI -> CRITICAL violation + ENABLE_ENCRYPTION remediation', async () => {

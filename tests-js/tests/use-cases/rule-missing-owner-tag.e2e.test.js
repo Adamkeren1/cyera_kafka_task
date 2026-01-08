@@ -1,4 +1,4 @@
-const { setupJestDefaultTimeout, generateIds, createTestContext, collectForDiscovery } = require('../helpers/testBase');
+const { setupJestDefaultTimeout, generateIds, createTestContext, collectForDiscovery } = require('../../helpers/testBase');
 setupJestDefaultTimeout(30000);
 
 test('rule: missing owner tag -> LOW violation and no remediation', async () => {
@@ -22,5 +22,8 @@ test('rule: missing owner tag -> LOW violation and no remediation', async () => 
 
   expect(relatedViolations.length).toBeGreaterThanOrEqual(1);
   expect(relatedViolations.some(v => v.severity === 'LOW')).toBeTruthy();
+  expect(relatedViolations.some(v => v.policy_name === 'Assets Must Have Owner Tag')).toBeTruthy();
   expect(relatedRemediations.length).toBe(0);
+
+  
 });

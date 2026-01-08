@@ -47,7 +47,8 @@ module.exports = class SimpleJsonReporter {
   onRunComplete(_, results) {
     this._report.endTime = new Date().toISOString();
     this._report.resultsSummary = {
-      success: results.success,
+      // Derive success from failures to avoid false negatives due to open handles
+      success: (results.numFailedTests === 0 && results.numFailedTestSuites === 0),
       totalTests: results.numTotalTests,
       totalFailed: results.numFailedTests,
     };

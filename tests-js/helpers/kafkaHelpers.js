@@ -1,170 +1,265 @@
-const { Kafka, logLevel, Partitioners } = require('kafkajs');
+const { Kafka, logLevel, Partitioners } = require("kafkajs");
 
-// Silence partitioner warning from KafkaJS (optional)
-process.env.KAFKAJS_NO_PARTITIONER_WARNING = '1';
+// Silence partitioner warning from KafkaJS
+process.env.KAFKAJS_NO_PARTITIONER_WARNING = "1";
 
-const createLogger = require('./logger');
+const createLogger = require("./logger");
 
-function createKafka(brokers = ['localhost:9092'], clientId = 'tests-js') {
-  const logger = createLogger('createKafka');
-  logger.info('creating Kafka client', { brokers, clientId });
-  const kafka = new Kafka({
+/* =========================
+   Kafka client
+   ========================= */
+
+function createKafka(brokers = ["localhost:9092"], clientId = "tests-js") {
+  const logger = createLogger("createKafka");
+  logger.info("creating Kafka client", { brokers, clientId });
+
+  return new Kafka({
     clientId,
     brokers,
     logLevel: logLevel.WARN,
   });
-  // silence the partitioner warning in environments where we explicitly set a legacy partitioner
-  process.env.KAFKAJS_NO_PARTITIONER_WARNING = '1';
-  return kafka;
 }
+
+/* =========================
+   Utilities
+   ========================= */
 
 function _safeJsonParse(buffer) {
   try {
     return JSON.parse(buffer.toString());
-  } catch (e) {
+  } catch {
     return null;
   }
 }
 
+/* =========================
+   Producer
+   ========================= */
+
 async function publishEvent(kafka, topic, event) {
-  const logger = createLogger('publishEvent');
-  const producer = kafka.producer({ createPartitioner: Partitioners.LegacyPartitioner });
+  const logger = createLogger("publishEvent");
+  const producer = kafka.producer({
+    createPartitioner: Partitioners.LegacyPartitioner,
+  });
+
   try {
-    logger.debug('connecting producer', { topic });
     await producer.connect();
-    const payload = { value: JSON.stringify(event) };
-    logger.info('sending message', { topic, eventId: event.event_id });
-    await producer.send({ topic, messages: [payload] });
-    logger.debug('message sent', { topic });
+    logger.info("sending message", { topic, eventId: event.event_id });
+
+    await producer.send({
+      topic,
+      messages: [{ value: JSON.stringify(event) }],
+    });
   } catch (err) {
-    logger.error('failed to publish event', err);
+    logger.error("failed to publish event", err);
     throw err;
   } finally {
-    try {
-      await producer.disconnect();
-      logger.debug('producer disconnected');
-    } catch (e) {
-      logger.warn('error disconnecting producer', { error: e && e.message });
-    }
+    await producer.disconnect().catch(() => {});
   }
 }
 
-async function collectMessages(kafka, topic, { groupId = `test-collector-${Date.now()}`, timeoutMs = 5000 } = {}) {
-  const logger = createLogger('collectMessages');
+/* =========================
+   SINGLE Kafka collector engine
+   ========================= */
+
+async function _collectCore({
+  kafka,
+  topic,
+  groupId,
+  predicate = () => true,
+  expectedCount = Infinity,
+  timeoutMs = 5000,
+  fromBeginning = false,
+}) {
+  const logger = createLogger("_collectCore");
   const consumer = kafka.consumer({ groupId });
   const messages = [];
-  try {
-    logger.debug('connecting consumer', { topic, groupId });
-    await consumer.connect();
-    await consumer.subscribe({ topic, fromBeginning: false });
-
-    await consumer.run({
-      eachMessage: async ({ message }) => {
-        const parsed = _safeJsonParse(message.value);
-        if (parsed) {
-          messages.push(parsed);
-          logger.debug('collected message', { topic, valueSnippet: JSON.stringify(parsed).slice(0, 200) });
-        }
-      }
-    });
-
-    logger.info('collecting messages window', { topic, timeoutMs });
-    await new Promise(r => setTimeout(r, timeoutMs));
-    logger.info('collection window complete', { topic, collected: messages.length });
-  } catch (err) {
-    logger.error('error while collecting messages', err);
-    throw err;
-  } finally {
-    try {
-      await consumer.disconnect();
-      logger.debug('consumer disconnected', { topic, groupId });
-    } catch (e) {
-      logger.warn('error disconnecting consumer', { error: e && e.message });
-    }
-  }
-
-  return messages;
-}
-
-// (exports are declared at the end of the file to include all helpers)
-
-/**
- * Collect messages that match a predicate and stop when expectedCount is reached or timeout.
- * predicate: (msg) => boolean
- */
-async function collectMatchingMessages(kafka, topic, predicate, expectedCount = 1, { groupId = `tests-group-${Date.now()}`, timeoutMs = 8000 } = {}) {
-  const logger = createLogger('collectMatchingMessages');
-  const consumer = kafka.consumer({ groupId });
-  const received = [];
   let finished = false;
 
   try {
-    logger.debug('connecting consumer for matching', { topic, groupId, expectedCount });
     await consumer.connect();
-    await consumer.subscribe({ topic, fromBeginning: false });
+    await consumer.subscribe({ topic, fromBeginning });
 
-    const runPromise = consumer.run({
-      eachMessage: async ({ message }) => {
-        if (finished) return;
-        try {
-          const msg = JSON.parse(message.value.toString());
-          if (predicate(msg)) {
-            received.push(msg);
-            logger.debug('matched message', { topic, matchedCount: received.length });
-            if (received.length >= expectedCount) {
-              finished = true;
-              try { await consumer.stop(); } catch (e) { /* ignore stop errors */ }
-            }
+    const completion = new Promise((resolve) => {
+      consumer.run({
+        eachMessage: async ({ message }) => {
+          if (finished) return;
+
+          const parsed = _safeJsonParse(message.value);
+          if (!parsed || !predicate(parsed)) return;
+
+          messages.push(parsed);
+          logger.debug("message collected", {
+            topic,
+            count: messages.length,
+          });
+
+          if (messages.length >= expectedCount) {
+            finished = true;
+            await consumer.stop().catch(() => {});
+            resolve();
           }
-        } catch (e) {
-          logger.warn('failed to parse message in matching collector', { error: e && e.message });
-        }
-      }
+        },
+      });
     });
 
-    // wait for either completion or timeout
     await Promise.race([
-      (async () => {
-        while (!finished) {
-          await new Promise(r => setTimeout(r, 100));
-        }
-      })(),
-      new Promise(r => setTimeout(r, timeoutMs))
+      completion,
+      new Promise((r) => setTimeout(r, timeoutMs)),
     ]);
 
-    if (!finished) {
-      logger.info('matching collector timed out before expected count', { topic, expectedCount, received: received.length });
-      try { await consumer.stop(); } catch (e) { /* ignore */ }
-    } else {
-      logger.info('matching collector finished early', { topic, expectedCount, received: received.length });
-    }
-
-    await consumer.disconnect();
-    await runPromise;
-    return received;
-  } catch (err) {
-    logger.error('error in collectMatchingMessages', err);
-    try { await consumer.disconnect(); } catch (e) { /* ignore */ }
-    throw err;
+    return messages;
+  } finally {
+    await consumer.disconnect().catch(() => {});
   }
 }
 
-// Convenience wrappers
-async function collectByEventId(kafka, topic, eventId, expectedCount = 1, options = {}) {
-  const logger = createLogger('collectByEventId');
-  logger.info('collectByEventId called', { topic, eventId, expectedCount });
-  return collectMatchingMessages(kafka, topic, (m) => m.source_event_id === eventId || m.event_id === eventId, expectedCount, options);
+
+async function collectKafka({
+  kafka,
+  topics,
+  predicate,
+  expectedCount,
+  timeoutMs = 5000,
+  groupId = `tests-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+  fromBeginning = false,
+}) {
+  const logger = createLogger("collectKafka");
+
+  const topicsMap =
+    typeof topics === "string"
+      ? { default: topics }
+      : Array.isArray(topics)
+      ? Object.fromEntries(topics.map((t) => [t, t]))
+      : topics;
+
+  const resolveOption = (opt, key, fallback) => {
+    if (typeof opt === "function") return opt;
+    if (opt && typeof opt === "object") return opt[key] ?? opt.default ?? fallback;
+    return opt ?? fallback;
+  };
+
+  const results = {};
+
+  await Promise.all(
+    Object.entries(topicsMap).map(async ([key, topic]) => {
+      results[key] = await _collectCore({
+        kafka,
+        topic,
+        groupId: `${groupId}-${key}`,
+        predicate: resolveOption(predicate, key, () => true),
+        expectedCount: resolveOption(expectedCount, key, Infinity),
+        timeoutMs,
+        fromBeginning,
+      });
+    })
+  );
+
+  return typeof topics === "string" ? results.default : results;
 }
 
-async function collectByViolationType(kafka, topic, violationType, expectedCount = 1, options = {}) {
-  const logger = createLogger('collectByViolationType');
-  logger.info('collectByViolationType called', { topic, violationType, expectedCount });
-  return collectMatchingMessages(kafka, topic, (m) => m.violation_type === violationType, expectedCount, options);
+
+function collectMessages(
+  kafka,
+  topic,
+  { timeoutMs = 5000, groupId, fromBeginning } = {}
+) {
+  return collectKafka({
+    kafka,
+    topics: topic,
+    timeoutMs,
+    groupId,
+    fromBeginning,
+  });
 }
 
-async function collectByAssetRemediation(kafka, topic, assetId, remediationType, expectedCount = 1, options = {}) {
-  const logger = createLogger('collectByAssetRemediation');
-  logger.info('collectByAssetRemediation called', { topic, assetId, remediationType, expectedCount });
+function collectMatchingMessages(
+  kafka,
+  topic,
+  predicate,
+  expectedCount = 1,
+  options = {}
+) {
+  return collectKafka({
+    kafka,
+    topics: topic,
+    predicate,
+    expectedCount,
+    ...options,
+  });
+}
+
+async function collectForDiscovery({
+  kafka,
+  logger,
+  topics,
+  collectOnly = ["discovery", "violations", "remediations"],
+  timeoutMs = 5000,
+}) {
+  const _logger = logger || createLogger("collectForDiscovery");
+  _logger.debug("collectForDiscovery", { collectOnly });
+
+  const topicMap = {
+    discovery: topics.discoveryTopic,
+    violations: topics.violationsTopic,
+    remediations: topics.remediationsTopic,
+  };
+
+  const filtered = Object.fromEntries(
+    collectOnly.filter((k) => topicMap[k]).map((k) => [k, topicMap[k]])
+  );
+
+  const results = await collectKafka({
+    kafka,
+    topics: filtered,
+    timeoutMs,
+  });
+
+  return {
+    publishedDiscovery: results.discovery,
+    relatedViolations: results.violations,
+    relatedRemediations: results.remediations,
+  };
+}
+
+/* =========================
+   Convenience predicates
+   ========================= */
+
+function collectByEventId(kafka, topic, eventId, expectedCount = 1, options = {}) {
+  return collectMatchingMessages(
+    kafka,
+    topic,
+    (m) => m.event_id === eventId || m.source_event_id === eventId,
+    expectedCount,
+    options
+  );
+}
+
+function collectByViolationType(
+  kafka,
+  topic,
+  violationType,
+  expectedCount = 1,
+  options = {}
+) {
+  return collectMatchingMessages(
+    kafka,
+    topic,
+    (m) => m.violation_type === violationType,
+    expectedCount,
+    options
+  );
+}
+
+function collectByAssetRemediation(
+  kafka,
+  topic,
+  assetId,
+  remediationType,
+  expectedCount = 1,
+  options = {}
+) {
   return collectMatchingMessages(
     kafka,
     topic,
@@ -174,11 +269,17 @@ async function collectByAssetRemediation(kafka, topic, assetId, remediationType,
   );
 }
 
+/* =========================
+   Exports
+   ========================= */
+
 module.exports = {
   createKafka,
   publishEvent,
+  collectKafka,
   collectMessages,
   collectMatchingMessages,
+  collectForDiscovery,
   collectByEventId,
   collectByViolationType,
   collectByAssetRemediation,

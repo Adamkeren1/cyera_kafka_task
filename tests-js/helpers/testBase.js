@@ -3,6 +3,7 @@ const createLogger = require('./logger');
 
 const DEFAULT_JOIN_DELAY_MS = 400;
 const DEFAULT_COLLECT_TIMEOUT_MS = 7000;
+const INPUT_TOPIC = 'dspm.discovery.asset';
 const VIOLATION_TOPIC = 'dspm.policy.violation';
 const REMEDIATION_TOPIC = 'dspm.remediation.requested';
 
@@ -19,7 +20,7 @@ function generateIds(prefix = '') {
   };
 }
 
-function createTestContext(name = 'e2e') {
+function createTestContext(name = 'default.test') {
   const kafka = createKafka();
   const logger = createLogger(name);
   return { kafka, logger };
@@ -29,28 +30,72 @@ async function collectForDiscovery({
   kafka,
   logger,
   discoveryEvent,
+  collectOnly = ['discovery', 'violations', 'remediations'],
   joinDelayMs = DEFAULT_JOIN_DELAY_MS,
   timeoutMs = DEFAULT_COLLECT_TIMEOUT_MS,
 }) {
-  logger.info('starting collectors', { violationTopic: VIOLATION_TOPIC, remediationTopic: REMEDIATION_TOPIC });
-  const vioPromise = collectMessages(kafka, VIOLATION_TOPIC, { timeoutMs });
-  const remPromise = collectMessages(kafka, REMEDIATION_TOPIC, { timeoutMs });
+  const topicMap = {
+    discovery: INPUT_TOPIC,
+    violations: VIOLATION_TOPIC,
+    remediations: REMEDIATION_TOPIC,
+  };
+
+  // Build active collectors only
+  const activeTopics = Object.fromEntries(
+    collectOnly
+      .filter((k) => topicMap[k])
+      .map((k) => [k, topicMap[k]])
+  );
+
+  logger.info('starting collectors', {
+    activeCollectors: Object.keys(activeTopics),
+    topics: activeTopics,
+  });
+
+  const collectors = {};
+  for (const [key, topic] of Object.entries(activeTopics)) {
+    collectors[key] = collectMessages(kafka, topic, { timeoutMs });
+  }
 
   await new Promise((r) => setTimeout(r, joinDelayMs));
-  const eventId = discoveryEvent.event_id;
-  const assetId = discoveryEvent.asset_id;
+
+  const { event_id: eventId, asset_id: assetId } = discoveryEvent;
   logger.info('publishing discovery event', { eventId, assetId });
-  await publishEvent(kafka, 'dspm.discovery.asset', discoveryEvent);
+  await publishEvent(kafka, INPUT_TOPIC, discoveryEvent);
 
-  const vioWindow = await vioPromise;
-  const remWindow = await remPromise;
+  const results = {};
+  for (const [key, promise] of Object.entries(collectors)) {
+    results[key] = await promise;
+  }
 
-  const relatedViolations = vioWindow.filter((v) => v.source_event_id === eventId);
-  const relatedRemediations = remWindow.filter((r) => r.asset_id === assetId);
-  logger.info('collection complete', { relatedViolations: relatedViolations.length, relatedRemediations: relatedRemediations.length });
+  const publishedDiscovery = (results.discovery || []).filter(
+    (d) => d.event_id === eventId
+  );
 
-  return { relatedViolations, relatedRemediations, vioWindow, remWindow };
+  const relatedViolations = (results.violations || []).filter(
+    (v) => v.source_event_id === eventId
+  );
+
+  const relatedRemediations = (results.remediations || []).filter(
+    (r) => r.asset_id === assetId
+  );
+
+  logger.info('collection complete', {
+    publishedDiscovery: publishedDiscovery.length,
+    relatedViolations: relatedViolations.length,
+    relatedRemediations: relatedRemediations.length,
+  });
+
+  return {
+    publishedDiscovery,
+    relatedViolations,
+    relatedRemediations,
+    discWindow: results.discovery,
+    vioWindow: results.violations,
+    remWindow: results.remediations,
+  };
 }
+
 
 module.exports = {
   setupJestDefaultTimeout,
@@ -59,6 +104,7 @@ module.exports = {
   collectForDiscovery,
   DEFAULT_JOIN_DELAY_MS,
   DEFAULT_COLLECT_TIMEOUT_MS,
+  INPUT_TOPIC,
   VIOLATION_TOPIC,
   REMEDIATION_TOPIC,
 };
